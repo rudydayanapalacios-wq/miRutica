@@ -3,6 +3,7 @@
     "name": "miRutica",
     "slug": "miRutica",
     "version": "1.0.0",
+    "scheme": "mirutica",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -19,6 +20,10 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sharing"
+    ]
   }
 }
