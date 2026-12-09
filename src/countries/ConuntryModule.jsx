@@ -27,7 +27,7 @@ export default function CountryModule() {
     };
 
     useEffect(() => {
-        fetchData();
+        void Promise.resolve().then(fetchData);
     }, []);
 
     // Función para eliminar

@@ -53,9 +53,9 @@ async function fetchCategories() {
     };
 
     useEffect(() => {
-        fetchData();
-        fetchCountries();
-        fetchCategories();
+        void Promise.resolve().then(fetchData);
+        void Promise.resolve().then(fetchCountries);
+        void Promise.resolve().then(fetchCategories);
     }, []);
 
     // Función para eliminar

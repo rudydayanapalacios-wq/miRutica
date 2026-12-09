@@ -27,7 +27,7 @@ async function fetchData() {
 };
 
 useEffect(() => {
-        fetchData();
+        void Promise.resolve().then(fetchData);
     }, []);
 
 // Función para eliminar
@@ -244,11 +244,6 @@ botones2: {
     padding: 12,
     alignItems: 'center',
     borderRadius: 10,
-},
-titleModal: {
-    fontSize: 17,
-    fontWeight: 'bold',
-    color: '#f6f7ed',
 },
 input: {
     fontSize: 15,

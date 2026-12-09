@@ -1,33 +1,41 @@
 import { Stack } from 'expo-router';
 import { AuthProvider, AuthSession } from '../src/providers/AuthContext';
 
-
 function RootUserLayout() {
-    const { isSession,setIsSession } = AuthSession();
+    const { isSession } = AuthSession();
 
+    // Esperar a comprobar si existe una sesión
+    if (isSession === null) {
+        return null;
+    }
 
-  
     return (
-        <Stack>
-            <Stack.Screen name="oauth" options={{ headerShown: false }} />
+        <Stack screenOptions={{ headerShown: false }}>
 
-            <Stack.Protected guard={!!isSession}>
+            <Stack.Screen name="oauth" />
 
-            <Stack.Screen name="(tabs)"  options={{ headerShown: false }} />
+            <Stack.Protected
+                guard={isSession}
+                redirectTo="/login"
+            >
+                <Stack.Screen name="(tabs)" />
             </Stack.Protected>
 
+            <Stack.Protected
+                guard={!isSession}
+                redirectTo="/(tabs)/usuarios"
+            >
+                <Stack.Screen name="login" />
+            </Stack.Protected>
 
-        <Stack.Protected guard={!isSession}>
-            <Stack.Screen name="login" options={{ headerShown: false }} />
-        </Stack.Protected>
         </Stack>
     );
 }
 
-export default function Layout(){
+export default function Layout() {
     return (
         <AuthProvider>
-            <RootUserLayout/>
+            <RootUserLayout />
         </AuthProvider>
-    )
+    );
 }

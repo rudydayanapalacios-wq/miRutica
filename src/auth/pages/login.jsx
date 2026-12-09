@@ -114,7 +114,7 @@ export default function LoginPage() {
         try {
             setCargando(true);
 
-            const respuesta = await axios.post(
+            const respuesta=await axios.post(
                 `${urlAuth}/login`,
                 {
                     correo: correo.trim(),
@@ -199,7 +199,7 @@ export default function LoginPage() {
         try {
             setCargando(true);
 
-            const respuesta = await axios.post(
+            await axios.post(
                 `${urlAuth}/registro`,
                 {
                     nombre: nombre.trim(),
@@ -279,7 +279,7 @@ export default function LoginPage() {
         try {
             setCargando(true);
 
-            const respuesta = await axios.post(
+            const respuesta =await axios.post(
                 `${urlAuth}/reenviar-codigo`,
                 {
                     correo: correo.trim()

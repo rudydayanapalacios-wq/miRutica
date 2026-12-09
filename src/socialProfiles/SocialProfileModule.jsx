@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+
 import {
     StyleSheet,
     View,
@@ -7,11 +8,12 @@ import {
     Modal,
     TextInput,
     FlatList,
-    Alert,
-    ActivityIndicator
+    ActivityIndicator,
+    ScrollView,
+    KeyboardAvoidingView,
+    Platform
 } from 'react-native';
 
-import { Picker } from '@react-native-picker/picker';
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
@@ -24,7 +26,12 @@ export default function SocialProfileModule() {
     const [networkList, setNetworkList] = useState([]);
 
     const [modalVisible, setModalVisible] = useState(false);
-    const [cargando, setCargando] = useState(false);
+
+    const [cargando, setCargando] = useState(true);
+    const [guardando, setGuardando] = useState(false);
+
+    const [mensaje, setMensaje] = useState('');
+    const [tipoMensaje, setTipoMensaje] = useState('');
 
     const [usuarioId, setUsuarioId] = useState('');
     const [redSocialId, setRedSocialId] = useState('');
@@ -32,25 +39,31 @@ export default function SocialProfileModule() {
 
     const [perfilEditando, setPerfilEditando] = useState(null);
 
+    // Estados de los desplegables personalizados
+    const [selectorAbierto, setSelectorAbierto] = useState('');
+    const [busquedaSelector, setBusquedaSelector] = useState('');
+
     // Obtener token
     async function obtenerToken() {
+
         const session = await AsyncStorage.getItem('@session');
 
         if (!session) {
-            throw new Error('No hay una sesión iniciada');
+            throw new Error('No hay una sesión iniciada.');
         }
 
         const datos = JSON.parse(session);
 
         if (!datos.token) {
-            throw new Error('No se encontró el token');
+            throw new Error('No se encontró el token.');
         }
 
         return datos.token;
     }
 
-    // Obtener configuración de autorización
-    async function obtenerConfiguracion() {
+    // Configuración de autorización
+    const obtenerConfiguracion = useCallback(async () => {
+
         const token = await obtenerToken();
 
         return {
@@ -58,12 +71,19 @@ export default function SocialProfileModule() {
                 Authorization: `Bearer ${token}`
             }
         };
+
+    }, []);
+
+    // Mostrar mensajes
+    function mostrarMensaje(texto, tipo = 'error') {
+        setMensaje(texto);
+        setTipoMensaje(tipo);
     }
 
-    // Consultar perfiles sociales
-    async function fetchProfiles() {
+    // Consultar perfiles
+    const fetchProfiles = useCallback(async () => {
+
         try {
-            setCargando(true);
 
             const configuracion = await obtenerConfiguracion();
 
@@ -72,251 +92,656 @@ export default function SocialProfileModule() {
                 configuracion
             );
 
-            setProfileList(respuesta.data.perfiles);
+            const perfiles =
+                respuesta.data.perfiles ||
+                respuesta.data.perfilesSociales ||
+                (Array.isArray(respuesta.data)
+                    ? respuesta.data
+                    : []);
+
+            setProfileList(perfiles);
 
         } catch (error) {
-            Alert.alert(
-                'Error',
-                error.response?.data?.error || error.message
+
+            mostrarMensaje(
+                error.response?.data?.error ||
+                error.message ||
+                'No se pudieron cargar los perfiles.'
             );
+
         } finally {
             setCargando(false);
         }
-    }
+
+    }, [urlApi , obtenerConfiguracion]);
 
     // Consultar personas y redes sociales
-    async function fetchOptions() {
+    const fetchOptions = useCallback(async () => {
+
         try {
+
             const configuracion = await obtenerConfiguracion();
 
-            const [respuestaUsuarios, respuestaRedes] = await Promise.all([
-                axios.get(`${urlApi}/usuarios`, configuracion),
-                axios.get(`${urlApi}/redes-sociales`, configuracion)
+            const [
+                respuestaUsuarios,
+                respuestaRedes
+            ] = await Promise.all([
+
+                axios.get(
+                    `${urlApi}/usuarios`,
+                    configuracion
+                ),
+
+                axios.get(
+                    `${urlApi}/redes-sociales`,
+                    configuracion
+                )
+
             ]);
 
-            setUserList(respuestaUsuarios.data.usuarios);
+            const usuarios =
+                respuestaUsuarios.data.usuarios ||
+                (Array.isArray(respuestaUsuarios.data)
+                    ? respuestaUsuarios.data
+                    : []);
 
-            setNetworkList(
-                Array.isArray(respuestaRedes.data)
+            const redes =
+                respuestaRedes.data.redesSociales ||
+                (Array.isArray(respuestaRedes.data)
                     ? respuestaRedes.data
-                    : respuestaRedes.data.redesSociales || []
-            );
+                    : []);
+
+            setUserList(usuarios);
+            setNetworkList(redes);
 
         } catch (error) {
-            Alert.alert(
-                'Error',
-                error.response?.data?.error || error.message
-            );
-        }
-    }
 
+            mostrarMensaje(
+                error.response?.data?.error ||
+                error.message ||
+                'No se pudieron cargar las opciones.'
+            );
+
+        }
+
+    }, [urlApi , obtenerConfiguracion]);
+
+    // Carga inicial
     useEffect(() => {
-        fetchProfiles();
-        fetchOptions();
-    }, []);
+
+        let cancelado = false;
+
+        Promise.resolve().then(() => {
+
+            if (!cancelado) {
+                fetchProfiles();
+                fetchOptions();
+            }
+
+        });
+
+        return () => {
+            cancelado = true;
+        };
+
+    }, [fetchProfiles, fetchOptions]);
 
     // Limpiar formulario
     function cancelar() {
+
         setUsuarioId('');
         setRedSocialId('');
         setUrl('');
+
         setPerfilEditando(null);
         setModalVisible(false);
+
+        setSelectorAbierto('');
+        setBusquedaSelector('');
+        setGuardando(false);
     }
 
     // Abrir formulario de registro
     function abrirRegistro() {
 
+        setMensaje('');
+        setTipoMensaje('');
+
         setPerfilEditando(null);
 
         setUsuarioId(
-            userList.length ? String(userList[0].id) : ''
+            userList.length
+                ? String(userList[0].id)
+                : ''
         );
 
         setRedSocialId(
-            networkList.length ? String(networkList[0].id) : ''
+            networkList.length
+                ? String(networkList[0].id)
+                : ''
         );
 
         setUrl('');
+
+        setSelectorAbierto('');
+        setBusquedaSelector('');
+
         setModalVisible(true);
     }
 
     // Abrir formulario de edición
     function abrirEdicion(perfil) {
+
+        setMensaje('');
+        setTipoMensaje('');
+
         setPerfilEditando(perfil);
 
         setUsuarioId(String(perfil.usuario_id));
         setRedSocialId(String(perfil.red_social_id));
-        setUrl(perfil.url);
+        setUrl(perfil.url || '');
+
+        setSelectorAbierto('');
+        setBusquedaSelector('');
 
         setModalVisible(true);
     }
 
     // Validar URL
     function validarUrl(valor) {
+
         try {
+
             const direccion = new URL(valor);
 
             return (
                 direccion.protocol === 'http:' ||
                 direccion.protocol === 'https:'
             );
+
         } catch {
             return false;
         }
     }
 
-    // Registrar o actualizar perfil
+    // Abrir o cerrar desplegable
+    function alternarSelector(tipo) {
+
+        if (selectorAbierto === tipo) {
+
+            setSelectorAbierto('');
+            setBusquedaSelector('');
+
+        } else {
+
+            setSelectorAbierto(tipo);
+            setBusquedaSelector('');
+
+        }
+    }
+
+    // Seleccionar una opción
+    function seleccionarOpcion(tipo, id) {
+
+        if (tipo === 'persona') {
+            setUsuarioId(String(id));
+        } else {
+            setRedSocialId(String(id));
+        }
+
+        setSelectorAbierto('');
+        setBusquedaSelector('');
+    }
+
+    // Obtener nombre seleccionado
+    function obtenerNombreSeleccionado(tipo) {
+
+        if (tipo === 'persona') {
+
+            const usuario = userList.find(
+                item => String(item.id) === usuarioId
+            );
+
+            return usuario
+                ? usuario.nombre
+                : 'Selecciona una persona';
+
+        }
+
+        const red = networkList.find(
+            item => String(item.id) === redSocialId
+        );
+
+        return red
+            ? red.nombre
+            : 'Selecciona una red social';
+    }
+
+    // Construir desplegable personalizado
+    function renderSelector(tipo) {
+
+        const esPersona = tipo === 'persona';
+
+        const opciones = esPersona
+            ? userList
+            : networkList;
+
+        const valorSeleccionado = esPersona
+            ? usuarioId
+            : redSocialId;
+
+        const deshabilitado = Boolean(perfilEditando);
+
+        const opcionesFiltradas = opciones.filter(item =>
+            String(item.nombre || '')
+                .toLowerCase()
+                .includes(busquedaSelector.toLowerCase())
+        );
+
+        return (
+
+            <View style={styles.selectorContenedor}>
+
+                <Pressable
+                    style={[
+                        styles.selector,
+                        selectorAbierto === tipo && styles.selectorActivo,
+                        deshabilitado && styles.selectorDeshabilitado
+                    ]}
+                    onPress={() => alternarSelector(tipo)}
+                    disabled={deshabilitado}
+                >
+
+                    <View style={styles.selectorTextoContenedor}>
+
+                        <Text style={styles.selectorEtiqueta}>
+                            {esPersona ? 'PERSONA' : 'RED SOCIAL'}
+                        </Text>
+
+                        <Text
+                            style={[
+                                styles.selectorTexto,
+                                !valorSeleccionado && styles.selectorPlaceholder
+                            ]}
+                            numberOfLines={1}
+                        >
+                            {obtenerNombreSeleccionado(tipo)}
+                        </Text>
+
+                    </View>
+
+                    <Text style={styles.flechaSelector}>
+                        {selectorAbierto === tipo ? '⌃' : '⌄'}
+                    </Text>
+
+                </Pressable>
+
+                {selectorAbierto === tipo && (
+
+                    <View style={styles.listaDesplegable}>
+
+                        <View style={styles.busquedaDesplegable}>
+
+                            <Text style={styles.iconoBusqueda}>
+                                ⌕
+                            </Text>
+
+                            <TextInput
+                                style={styles.inputBusqueda}
+                                placeholder={
+                                    esPersona
+                                        ? 'Buscar persona...'
+                                        : 'Buscar red social...'
+                                }
+                                placeholderTextColor="#a58d93"
+                                value={busquedaSelector}
+                                onChangeText={setBusquedaSelector}
+                            />
+
+                        </View>
+
+                        <ScrollView
+                            style={styles.opcionesScroll}
+                            nestedScrollEnabled
+                            keyboardShouldPersistTaps="handled"
+                        >
+
+                            {opcionesFiltradas.length === 0 ? (
+
+                                <Text style={styles.sinOpciones}>
+                                    No se encontraron opciones.
+                                </Text>
+
+                            ) : (
+
+                                opcionesFiltradas.map(item => {
+
+                                    const seleccionado =
+                                        String(item.id) === valorSeleccionado;
+
+                                    return (
+
+                                        <Pressable
+                                            key={item.id}
+                                            style={[
+                                                styles.opcion,
+                                                seleccionado && styles.opcionSeleccionada
+                                            ]}
+                                            onPress={() =>
+                                                seleccionarOpcion(tipo, item.id)
+                                            }
+                                        >
+
+                                            <Text
+                                                style={[
+                                                    styles.opcionTexto,
+                                                    seleccionado && styles.opcionTextoSeleccionado
+                                                ]}
+                                            >
+                                                {item.nombre}
+                                            </Text>
+
+                                            {seleccionado && (
+
+                                                <Text style={styles.checkSeleccion}>
+                                                    ✓
+                                                </Text>
+
+                                            )}
+
+                                        </Pressable>
+
+                                    );
+
+                                })
+
+                            )}
+
+                        </ScrollView>
+
+                    </View>
+
+                )}
+
+            </View>
+
+        );
+    }
+
+    // Guardar perfil
     async function guardarPerfil() {
 
+        if (guardando) {
+            return;
+        }
+
         if (!usuarioId || !redSocialId || !url.trim()) {
-            Alert.alert(
-                'Atención',
+
+            mostrarMensaje(
                 'Selecciona una persona, una red social e ingresa la URL.'
             );
+
             return;
         }
 
         if (!validarUrl(url.trim())) {
-            Alert.alert(
-                'Atención',
+
+            mostrarMensaje(
                 'Ingresa una URL válida que comience por http:// o https://.'
             );
+
             return;
         }
 
         try {
+
+            setGuardando(true);
+
+            setMensaje('');
+            setTipoMensaje('');
+
             const configuracion = await obtenerConfiguracion();
 
             if (perfilEditando) {
 
                 await axios.put(
+
                     `${urlApi}/perfiles-sociales/${perfilEditando.usuario_id}/${perfilEditando.red_social_id}`,
+
                     {
                         url: url.trim()
                     },
+
                     configuracion
+
                 );
 
-                Alert.alert(
-                    'Éxito',
-                    'Perfil social actualizado correctamente.'
+                cancelar();
+
+                mostrarMensaje(
+                    'Perfil social actualizado correctamente.',
+                    'exito'
                 );
 
             } else {
 
                 await axios.post(
+
                     `${urlApi}/perfiles-sociales`,
+
                     {
                         usuario_id: Number(usuarioId),
                         red_social_id: Number(redSocialId),
                         url: url.trim()
                     },
+
                     configuracion
+
                 );
 
-                Alert.alert(
-                    'Éxito',
-                    'Perfil social registrado correctamente.'
+                cancelar();
+
+                mostrarMensaje(
+                    'Perfil social registrado correctamente.',
+                    'exito'
                 );
+
             }
 
-            cancelar();
-            fetchProfiles();
+            await fetchProfiles();
 
         } catch (error) {
-            Alert.alert(
-                'Error',
-                error.response?.data?.error || error.message
+
+            mostrarMensaje(
+                error.response?.data?.error ||
+                error.response?.data?.message ||
+                error.message ||
+                'No se pudo guardar el perfil social.'
             );
+
+        } finally {
+
+            setGuardando(false);
+
         }
     }
 
-    // Eliminar perfil social
-    function eliminarPerfil(perfil) {
+    // Eliminar perfil
+    async function eliminarPerfil(perfil) {
 
-        Alert.alert(
-            'Eliminar perfil social',
-            '¿Deseas eliminar este perfil social?',
-            [
-                {
-                    text: 'Cancelar',
-                    style: 'cancel'
-                },
-                {
-                    text: 'Eliminar',
-                    style: 'destructive',
-                    onPress: async () => {
-                        try {
-                            const configuracion = await obtenerConfiguracion();
+        try {
 
-                            await axios.delete(
-                                `${urlApi}/perfiles-sociales/${perfil.usuario_id}/${perfil.red_social_id}`,
-                                configuracion
-                            );
+            const configuracion = await obtenerConfiguracion();
 
-                            Alert.alert(
-                                'Éxito',
-                                'Perfil social eliminado correctamente.'
-                            );
+            await axios.delete(
 
-                            fetchProfiles();
+                `${urlApi}/perfiles-sociales/${perfil.usuario_id}/${perfil.red_social_id}`,
 
-                        } catch (error) {
-                            Alert.alert(
-                                'Error',
-                                error.response?.data?.error || error.message
-                            );
-                        }
-                    }
-                }
-            ]
-        );
+                configuracion
+
+            );
+
+            mostrarMensaje(
+                'Perfil social eliminado correctamente.',
+                'exito'
+            );
+
+            await fetchProfiles();
+
+        } catch (error) {
+
+            mostrarMensaje(
+                error.response?.data?.error ||
+                error.message ||
+                'No se pudo eliminar el perfil social.'
+            );
+
+        }
+    }
+
+    // Confirmar eliminación
+    function confirmarEliminacion(perfil) {
+
+        if (Platform.OS === 'web') {
+
+            const confirmar = window.confirm(
+                '¿Deseas eliminar este perfil social?'
+            );
+
+            if (confirmar) {
+                eliminarPerfil(perfil);
+            }
+
+        } else {
+
+            eliminarPerfil(perfil);
+
+        }
     }
 
     return (
+
         <View style={styles.content}>
 
+            {/* ENCABEZADO */}
             <View style={styles.titulocontent}>
+
                 <Text style={styles.titulo}>
                     PERFILES SOCIALES
                 </Text>
+
+                <Text style={styles.subtitulo}>
+                    Administra los perfiles de cada persona.
+                </Text>
+
+                <View style={styles.contador}>
+
+                    <Text style={styles.numeroContador}>
+                        {profileList.length}
+                    </Text>
+
+                </View>
+
             </View>
 
+            {/* MENSAJES */}
+            {mensaje !== '' && (
+
+                <View
+                    style={[
+                        styles.mensajeEstado,
+                        tipoMensaje === 'exito'
+                            ? styles.mensajeExito
+                            : styles.mensajeError
+                    ]}
+                >
+
+                    <Text style={styles.textoMensaje}>
+                        {mensaje}
+                    </Text>
+
+                    <Pressable
+                        onPress={() => {
+                            setMensaje('');
+                            setTipoMensaje('');
+                        }}
+                    >
+
+                        <Text style={styles.cerrarMensaje}>
+                            ×
+                        </Text>
+
+                    </Pressable>
+
+                </View>
+
+            )}
+
+            {/* LISTA DE PERFILES */}
             {cargando ? (
-                <ActivityIndicator size="large" color="#8b3030" />
+
+                <View style={styles.cargando}>
+
+                    <ActivityIndicator
+                        size="large"
+                        color="#852d42"
+                    />
+
+                    <Text style={styles.textoCargando}>
+                        Cargando perfiles sociales...
+                    </Text>
+
+                </View>
+
             ) : (
+
                 <FlatList
                     data={profileList}
                     keyExtractor={(item) =>
                         `${item.usuario_id}-${item.red_social_id}`
                     }
+                    contentContainerStyle={styles.lista}
                     ListEmptyComponent={
-                        <Text style={styles.mensaje}>
-                            No hay perfiles sociales registrados.
-                        </Text>
+
+                        <View style={styles.vacio}>
+
+                            <Text style={styles.iconoVacio}>
+                                ◎
+                            </Text>
+
+                            <Text style={styles.tituloVacio}>
+                                No hay perfiles registrados
+                            </Text>
+
+                            <Text style={styles.mensajeVacio}>
+                                Agrega un perfil social para comenzar.
+                            </Text>
+
+                        </View>
+
                     }
                     renderItem={({ item }) => (
+
                         <View style={styles.card}>
 
                             <Text style={styles.label}>
-                                Persona:
+                                Persona
                             </Text>
 
                             <Text style={styles.dato}>
-                                {item.usuario}
+                                {item.usuario || 'Sin nombre'}
                             </Text>
 
                             <Text style={styles.label}>
-                                Red social:
+                                Red social
                             </Text>
 
                             <Text style={styles.dato}>
-                                {item.red_social}
+                                {item.red_social || 'Sin red social'}
                             </Text>
 
                             <Text style={styles.label}>
-                                URL:
+                                URL del perfil
                             </Text>
 
                             <Text style={styles.url}>
@@ -329,128 +754,175 @@ export default function SocialProfileModule() {
                                     style={styles.botonEditar}
                                     onPress={() => abrirEdicion(item)}
                                 >
+
                                     <Text style={styles.textoBoton}>
                                         Editar
                                     </Text>
+
                                 </Pressable>
 
                                 <Pressable
                                     style={styles.botonEliminar}
-                                    onPress={() => eliminarPerfil(item)}
+                                    onPress={() => confirmarEliminacion(item)}
                                 >
+
                                     <Text style={styles.textoBoton}>
                                         Eliminar
                                     </Text>
+
                                 </Pressable>
 
                             </View>
 
                         </View>
+
                     )}
                 />
+
             )}
 
+            {/* BOTÓN AGREGAR */}
             <Pressable
                 style={styles.botonAgregar}
                 onPress={abrirRegistro}
             >
-                <Text style={styles.textoAgregar}>+</Text>
+
+                <Text style={styles.textoAgregar}>
+                    +
+                </Text>
+
             </Pressable>
 
+            {/* MODAL DEL FORMULARIO */}
             <Modal
                 visible={modalVisible}
                 animationType="slide"
+                transparent={true}
                 onRequestClose={cancelar}
             >
-                <View style={styles.modalContent}>
 
-                    <View style={styles.Header}>
-                        <Text style={styles.titleModal}>
-                            {perfilEditando
-                                ? 'ACTUALIZAR PERFIL'
-                                : 'REGISTRAR PERFIL'}
-                        </Text>
-                    </View>
+                <KeyboardAvoidingView
+                    style={styles.fondoModal}
+                    behavior={
+                        Platform.OS === 'ios'
+                            ? 'padding'
+                            : undefined
+                    }
+                >
 
-                    <View style={styles.contenedorInput}>
+                    <View style={styles.modalContent}>
 
-                        <Text style={styles.label}>
-                            Persona
-                        </Text>
-
-                        <Picker
-                            selectedValue={usuarioId}
-                            onValueChange={setUsuarioId}
-                            enabled={!perfilEditando}
+                        <ScrollView
+                            keyboardShouldPersistTaps="handled"
+                            showsVerticalScrollIndicator={false}
                         >
-                            {userList.map(usuario => (
-                                <Picker.Item
-                                    key={usuario.id}
-                                    label={usuario.nombre}
-                                    value={String(usuario.id)}
+
+                            <View style={styles.Header}>
+
+                                <Text style={styles.titleModal}>
+                                    {perfilEditando
+                                        ? 'ACTUALIZAR PERFIL'
+                                        : 'REGISTRAR PERFIL'}
+                                </Text>
+
+                                <Text style={styles.subtituloModal}>
+                                    Completa la información solicitada.
+                                </Text>
+
+                            </View>
+
+                            <View style={styles.contenedorInput}>
+
+                                {/* SELECTOR PERSONA */}
+                                <Text style={styles.label}>
+                                    Persona
+                                </Text>
+
+                                {renderSelector('persona')}
+
+                                {/* SELECTOR RED SOCIAL */}
+                                <Text style={styles.label}>
+                                    Red social
+                                </Text>
+
+                                {renderSelector('red')}
+
+                                {/* URL */}
+                                <Text style={styles.label}>
+                                    URL del perfil
+                                </Text>
+
+                                <TextInput
+                                    style={styles.inputs}
+                                    placeholder="https://www.instagram.com/usuario"
+                                    placeholderTextColor="#a58d93"
+                                    value={url}
+                                    onChangeText={setUrl}
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    keyboardType="url"
                                 />
-                            ))}
-                        </Picker>
 
-                        <Text style={styles.label}>
-                            Red social
-                        </Text>
+                                {mensaje !== '' && tipoMensaje !== 'exito' && (
 
-                        <Picker
-                            selectedValue={redSocialId}
-                            onValueChange={setRedSocialId}
-                            enabled={!perfilEditando}
-                        >
-                            {networkList.map(red => (
-                                <Picker.Item
-                                    key={red.id}
-                                    label={red.nombre}
-                                    value={String(red.id)}
-                                />
-                            ))}
-                        </Picker>
+                                    <Text style={styles.errorFormulario}>
+                                        {mensaje}
+                                    </Text>
 
-                        <Text style={styles.label}>
-                            URL del perfil
-                        </Text>
+                                )}
 
-                        <TextInput
-                            style={styles.inputs}
-                            placeholder="https://www.instagram.com/usuario"
-                            value={url}
-                            onChangeText={setUrl}
-                            autoCapitalize="none"
-                            keyboardType="url"
-                        />
+                            </View>
 
-                    </View>
+                            {/* BOTONES */}
+                            <View style={styles.contenedorBotones}>
 
-                    <View style={styles.contenedorBotones}>
+                                <Pressable
+                                    style={styles.botonCancelar}
+                                    onPress={cancelar}
+                                    disabled={guardando}
+                                >
 
-                        <Pressable
-                            style={styles.botones}
-                            onPress={cancelar}
-                        >
-                            <Text style={styles.textoBoton}>
-                                Cancelar
-                            </Text>
-                        </Pressable>
+                                    <Text style={styles.textoBoton}>
+                                        Cancelar
+                                    </Text>
 
-                        <Pressable
-                            style={styles.botones2}
-                            onPress={guardarPerfil}
-                        >
-                            <Text style={styles.textoBoton}>
-                                Aceptar
-                            </Text>
-                        </Pressable>
+                                </Pressable>
+
+                                <Pressable
+                                    style={[
+                                        styles.botonGuardar,
+                                        guardando && styles.botonDeshabilitado
+                                    ]}
+                                    onPress={guardarPerfil}
+                                    disabled={guardando}
+                                >
+
+                                    {guardando ? (
+
+                                        <ActivityIndicator color="#ffffff" />
+
+                                    ) : (
+
+                                        <Text style={styles.textoBoton}>
+                                            Aceptar
+                                        </Text>
+
+                                    )}
+
+                                </Pressable>
+
+                            </View>
+
+                        </ScrollView>
 
                     </View>
 
-                </View>
+                </KeyboardAvoidingView>
+
             </Modal>
 
         </View>
+
     );
 }
 
@@ -458,85 +930,180 @@ const styles = StyleSheet.create({
 
     content: {
         flex: 1,
-        padding: 20,
-        backgroundColor: '#fff7f7'
+        paddingHorizontal: 18,
+        paddingTop: 15,
+        backgroundColor: '#fff9fa'
     },
 
     titulocontent: {
-        backgroundColor: '#8b3030',
-        borderRadius: 12,
-        padding: 15,
-        alignItems: 'center',
+        backgroundColor: '#852d42',
+        borderRadius: 18,
+        padding: 20,
         marginBottom: 15
     },
 
     titulo: {
+        fontSize: 23,
         fontWeight: 'bold',
-        fontSize: 20,
         color: '#ffffff'
     },
 
-    mensaje: {
-        textAlign: 'center',
-        marginTop: 25,
-        color: '#777777'
+    subtitulo: {
+        color: '#f8e5e9',
+        marginTop: 5,
+        fontSize: 13
+    },
+
+    contador: {
+        position: 'absolute',
+        right: 18,
+        top: 20,
+        width: 38,
+        height: 38,
+        borderRadius: 20,
+        backgroundColor: '#ffffff',
+        justifyContent: 'center',
+        alignItems: 'center'
+    },
+
+    numeroContador: {
+        color: '#852d42',
+        fontWeight: 'bold',
+        fontSize: 16
+    },
+
+    mensajeEstado: {
+        padding: 12,
+        borderRadius: 10,
+        marginBottom: 12,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+    },
+
+    mensajeExito: {
+        backgroundColor: '#e0f3e5',
+        borderColor: '#80bd91',
+        borderWidth: 1
+    },
+
+    mensajeError: {
+        backgroundColor: '#fce5e8',
+        borderColor: '#d98b98',
+        borderWidth: 1
+    },
+
+    textoMensaje: {
+        color: '#66313c',
+        flex: 1,
+        fontSize: 13
+    },
+
+    cerrarMensaje: {
+        color: '#852d42',
+        fontSize: 23,
+        fontWeight: 'bold',
+        paddingHorizontal: 8
+    },
+
+    cargando: {
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center'
+    },
+
+    textoCargando: {
+        marginTop: 10,
+        color: '#852d42'
+    },
+
+    lista: {
+        paddingBottom: 100,
+        flexGrow: 1
+    },
+
+    vacio: {
+        alignItems: 'center',
+        marginTop: 65,
+        padding: 20
+    },
+
+    iconoVacio: {
+        fontSize: 45,
+        color: '#bd8795',
+        marginBottom: 10
+    },
+
+    tituloVacio: {
+        fontSize: 17,
+        fontWeight: 'bold',
+        color: '#852d42'
+    },
+
+    mensajeVacio: {
+        color: '#8d777d',
+        marginTop: 7,
+        textAlign: 'center'
     },
 
     card: {
-        padding: 15,
-        backgroundColor: '#fae4e4',
-        marginTop: 15,
+        padding: 17,
+        backgroundColor: '#ffffff',
+        marginBottom: 13,
         borderRadius: 15,
         borderLeftWidth: 5,
-        borderLeftColor: '#952222'
+        borderLeftColor: '#852d42',
+        elevation: 2
     },
 
     label: {
         fontWeight: 'bold',
-        color: '#8b3030',
-        marginTop: 8
+        color: '#852d42',
+        marginTop: 10,
+        marginBottom: 5
     },
 
     dato: {
-        fontSize: 17,
-        fontWeight: 'bold'
+        fontSize: 16,
+        fontWeight: '600',
+        color: '#42373a'
     },
 
     url: {
-        color: '#555555',
-        marginTop: 5
+        color: '#66535a',
+        marginTop: 3
     },
 
     botonesCard: {
         flexDirection: 'row',
         gap: 10,
-        marginTop: 12
+        marginTop: 15
     },
 
     botonEditar: {
         backgroundColor: '#777777',
-        padding: 9,
-        borderRadius: 8,
-        width: 90,
+        padding: 10,
+        borderRadius: 9,
+        width: 100,
         alignItems: 'center'
     },
 
     botonEliminar: {
         backgroundColor: '#b72424',
-        padding: 9,
-        borderRadius: 8,
-        width: 90,
+        padding: 10,
+        borderRadius: 9,
+        width: 100,
         alignItems: 'center'
     },
 
     botonAgregar: {
         position: 'absolute',
-        bottom: 30,
-        right: 30,
-        backgroundColor: '#b72424',
+        bottom: 25,
+        right: 25,
+        backgroundColor: '#852d42',
         borderRadius: 50,
-        width: 60,
-        height: 60,
+        width: 58,
+        height: 58,
         justifyContent: 'center',
         alignItems: 'center',
         elevation: 5
@@ -547,61 +1114,227 @@ const styles = StyleSheet.create({
         fontSize: 32
     },
 
-    modalContent: {
+    fondoModal: {
         flex: 1,
+        backgroundColor: 'rgba(0,0,0,0.45)',
         justifyContent: 'center',
-        padding: 25,
-        backgroundColor: '#fff7f7'
+        alignItems: 'center',
+        padding: 15
+    },
+
+    modalContent: {
+        width: '100%',
+        maxWidth: 480,
+        maxHeight: '90%',
+        backgroundColor: '#fff9fa',
+        borderRadius: 22,
+        padding: 22
     },
 
     Header: {
-        backgroundColor: '#8b3030',
+        backgroundColor: '#852d42',
         padding: 20,
-        borderRadius: 12,
-        marginBottom: 20
+        borderRadius: 15,
+        marginBottom: 18
     },
 
     titleModal: {
-        fontSize: 18,
+        fontSize: 19,
         fontWeight: 'bold',
         color: '#ffffff',
         textAlign: 'center'
     },
 
+    subtituloModal: {
+        color: '#f8e5e9',
+        textAlign: 'center',
+        marginTop: 5
+    },
+
     contenedorInput: {
         backgroundColor: '#ffffff',
-        padding: 20,
-        borderRadius: 12
+        padding: 18,
+        borderRadius: 15
+    },
+
+    // DESPLEGABLE PERSONALIZADO
+    selectorContenedor: {
+        marginBottom: 12,
+        zIndex: 2
+    },
+
+    selector: {
+        minHeight: 65,
+        borderWidth: 1,
+        borderColor: '#e2cbd0',
+        borderRadius: 12,
+        backgroundColor: '#fffafa',
+        paddingHorizontal: 14,
+        paddingVertical: 10,
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+    },
+
+    selectorActivo: {
+        borderColor: '#852d42',
+        borderWidth: 1.5,
+        backgroundColor: '#fff5f7'
+    },
+
+    selectorDeshabilitado: {
+        backgroundColor: '#f3eeee',
+        opacity: 0.7
+    },
+
+    selectorTextoContenedor: {
+        flex: 1
+    },
+
+    selectorEtiqueta: {
+        color: '#a17b86',
+        fontSize: 10,
+        fontWeight: 'bold',
+        marginBottom: 4,
+        letterSpacing: 1
+    },
+
+    selectorTexto: {
+        color: '#42373a',
+        fontSize: 15,
+        fontWeight: '600'
+    },
+
+    selectorPlaceholder: {
+        color: '#a58d93',
+        fontWeight: 'normal'
+    },
+
+    flechaSelector: {
+        fontSize: 25,
+        color: '#852d42',
+        paddingHorizontal: 8
+    },
+
+    listaDesplegable: {
+        marginTop: 7,
+        borderWidth: 1,
+        borderColor: '#ead5db',
+        borderRadius: 12,
+        backgroundColor: '#ffffff',
+        overflow: 'hidden',
+        elevation: 4
+    },
+
+    busquedaDesplegable: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#fff5f7',
+        margin: 9,
+        paddingHorizontal: 12,
+        borderRadius: 9,
+        borderWidth: 1,
+        borderColor: '#f0dce1'
+    },
+
+    iconoBusqueda: {
+        color: '#852d42',
+        fontSize: 22,
+        marginRight: 8
+    },
+
+    inputBusqueda: {
+        flex: 1,
+        height: 42,
+        color: '#42373a',
+        outlineStyle: 'none'
+    },
+
+    opcionesScroll: {
+        maxHeight: 180
+    },
+
+    opcion: {
+        minHeight: 45,
+        paddingHorizontal: 15,
+        paddingVertical: 12,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        borderBottomWidth: 1,
+        borderBottomColor: '#f5e9ec'
+    },
+
+    opcionSeleccionada: {
+        backgroundColor: '#fce9ee'
+    },
+
+    opcionTexto: {
+        color: '#514248',
+        fontSize: 14,
+        flex: 1
+    },
+
+    opcionTextoSeleccionado: {
+        color: '#852d42',
+        fontWeight: 'bold'
+    },
+
+    checkSeleccion: {
+        color: '#852d42',
+        fontSize: 18,
+        fontWeight: 'bold'
+    },
+
+    sinOpciones: {
+        textAlign: 'center',
+        color: '#9b858c',
+        padding: 18,
+        fontSize: 13
     },
 
     inputs: {
         borderWidth: 1,
-        borderColor: '#d9aaaa',
-        borderRadius: 8,
-        padding: 10,
-        marginTop: 8
+        borderColor: '#e2cbd0',
+        borderRadius: 10,
+        padding: 13,
+        marginTop: 5,
+        backgroundColor: '#fffafa',
+        color: '#42373a',
+        height: 48
+    },
+
+    errorFormulario: {
+        color: '#b72424',
+        marginTop: 12,
+        fontSize: 13
     },
 
     contenedorBotones: {
         flexDirection: 'row',
-        justifyContent: 'space-around',
+        justifyContent: 'space-between',
+        gap: 12,
         marginTop: 20
     },
 
-    botones: {
+    botonCancelar: {
         backgroundColor: '#777777',
-        width: 110,
-        padding: 12,
+        flex: 1,
+        padding: 13,
         alignItems: 'center',
-        borderRadius: 8
+        borderRadius: 10
     },
 
-    botones2: {
-        backgroundColor: '#8b3030',
-        width: 110,
-        padding: 12,
+    botonGuardar: {
+        backgroundColor: '#852d42',
+        flex: 1,
+        padding: 13,
         alignItems: 'center',
-        borderRadius: 8
+        borderRadius: 10
+    },
+
+    botonDeshabilitado: {
+        opacity: 0.6
     },
 
     textoBoton: {

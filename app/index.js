@@ -9,6 +9,6 @@ export default function Index() {
     }
 
     return (
-        <Redirect href={isSession ? '/(tabs)/usuarios' : '/login'} />
+        <Redirect href={isSession ? '/(tabs)/panel' : '/login'} />
     );
 }

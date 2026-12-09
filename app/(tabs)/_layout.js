@@ -8,18 +8,48 @@ export default function TabsLayout() {
                 headerShown: false,
                 tabBarActiveTintColor: '#800020',
                 tabBarInactiveTintColor: '#888888',
+
                 tabBarStyle: {
                     backgroundColor: '#ffffff',
                     height: 65,
                     paddingBottom: 8,
                     paddingTop: 5
                 },
+
                 tabBarLabelStyle: {
                     fontSize: 10,
                     fontWeight: 'bold'
                 }
             }}
         >
+
+            <Tabs.Screen
+                name="panel"
+                options={{
+                    title: 'Mi panel',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons
+                            name="person-circle-outline"
+                            color={color}
+                            size={size}
+                        />
+                    )
+                }}
+            />
+
+            <Tabs.Screen
+                name="inicio"
+                options={{
+                    title: 'Inicio',
+                    tabBarIcon: ({ color, size }) => (
+                        <Ionicons
+                            name="home-outline"
+                            color={color}
+                            size={size}
+                        />
+                    )
+                }}
+            />
 
             <Tabs.Screen
                 name="usuarios"
@@ -88,43 +118,6 @@ export default function TabsLayout() {
                             size={size}
                         />
                     )
-                }}
-            />
-
-            <Tabs.Screen
-                name="panel"
-                options={{
-                    title: 'Mi panel',
-                    tabBarIcon: ({ color, size }) => (
-                        <Ionicons
-                            name="person-circle-outline"
-                            color={color}
-                            size={size}
-                        />
-                    )
-                }}
-            />
-
-            {/* Ocultar pantallas antiguas */}
-
-            <Tabs.Screen
-                name="paises"
-                options={{
-                    href: null
-                }}
-            />
-
-            <Tabs.Screen
-                name="productos"
-                options={{
-                    href: null
-                }}
-            />
-
-            <Tabs.Screen
-                name="categorias"
-                options={{
-                    href: null
                 }}
             />
 

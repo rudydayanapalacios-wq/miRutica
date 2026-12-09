@@ -30,7 +30,7 @@ export function AuthProvider({ children }) {
     };
 
     useEffect(() => {
-        isLoginUser();
+        void Promise.resolve().then(isLoginUser);
     }, []);
 
     return (

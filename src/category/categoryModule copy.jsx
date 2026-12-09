@@ -82,7 +82,7 @@ export default function CategoryModule() {
 
     // Ejecutar la funcion para listar cuando se carga el componente
     useEffect(() => {
-        fetchData();
+        void Promise.resolve().then(fetchData);
     }, []);
 
 
